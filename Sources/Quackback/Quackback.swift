@@ -48,7 +48,7 @@ public enum Quackback {
         guard let config, launcher == nil else { return }
         let color = resolveColor(config: config)
         let btn = LauncherButton(position: config.placement, color: color)
-        btn.addTarget(self, action: #selector(launcherTapped), for: .touchUpInside)
+        btn.addAction(UIAction { _ in launcherTapped() }, for: .touchUpInside)
         if let w = keyWindow { btn.install(in: w) }; launcher = btn
     }
     public static func hideLauncher() { launcher?.removeFromSuperview(); launcher = nil }
@@ -108,7 +108,7 @@ public enum Quackback {
     private static func dismissPanel() {
         panel?.dismiss(animated: true); panel = nil; isShowing = false; launcher?.setOpen(false)
     }
-    @objc private static func launcherTapped() { isShowing ? close() : open() }
+    private static func launcherTapped() { isShowing ? close() : open() }
 
     private static var keyWindow: UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }

@@ -1,28 +1,22 @@
 import Foundation
 
-public enum QuackbackTheme: String, Sendable {
-    case light, dark
-    case system = "user"
-}
-
 public enum QuackbackPosition: Sendable {
     case bottomRight, bottomLeft
 }
 
+/// SDK configuration. The widget's colors and light/dark mode come from the
+/// instance's widget settings.
 public struct QuackbackConfig: Sendable {
     public let instanceUrl: URL
-    public let theme: QuackbackTheme
     public let placement: QuackbackPosition
     public let locale: String?
 
     public init(
         instanceUrl: URL,
-        theme: QuackbackTheme = .system,
         placement: QuackbackPosition = .bottomRight,
         locale: String? = nil
     ) {
         self.instanceUrl = instanceUrl
-        self.theme = theme
         self.placement = placement
         self.locale = locale
     }

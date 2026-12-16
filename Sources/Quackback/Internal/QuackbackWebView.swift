@@ -4,7 +4,6 @@ import WebKit
 
 protocol QuackbackWebViewDelegate: AnyObject {
     func webViewDidReceiveEvent(_ event: QuackbackEvent, data: [String: Any])
-    func webViewDidBecomeReady()
 }
 
 final class QuackbackWebView: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
@@ -44,10 +43,8 @@ final class QuackbackWebView: NSObject, WKScriptMessageHandler, WKNavigationDele
               let parsed = JSBridge.parseEvent(body) else { return }
         if parsed.event == .ready {
             isReady = true
-            webView?.evaluateJavaScript(JSBridge.initCommand(config: config))
             if let l = config.locale { webView?.evaluateJavaScript(JSBridge.localeCommand(l)) }
             pendingCommands.forEach { webView?.evaluateJavaScript($0) }; pendingCommands.removeAll()
-            delegate?.webViewDidBecomeReady(); return
         }
         delegate?.webViewDidReceiveEvent(parsed.event, data: parsed.data)
     }

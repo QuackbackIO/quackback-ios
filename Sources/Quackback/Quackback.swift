@@ -8,7 +8,7 @@ public enum Quackback {
     private static var panel: PanelController?
     private static let emitter = EventEmitter()
     private static var isShowing = false
-    private static var pendingIdentify: String?
+    private static var currentMetadata: [String: String] = [:]
     private static var serverThemeColor: UIColor?
 
     public static func configure(_ config: QuackbackConfig, identity: Identity? = nil) {
@@ -18,22 +18,20 @@ public enum Quackback {
     }
 
     public static func identify() { enqueue(JSBridge.identifyAnonymousCommand()) }
+    /// Identify the current user with a JWT signed by your backend with the
+    /// widget secret. Listen for `.identify` to learn whether it succeeded.
     public static func identify(ssoToken: String) { enqueue(JSBridge.identifyCommand(ssoToken: ssoToken)) }
-    public static func identify(userId: String, email: String, name: String? = nil, avatarURL: String? = nil) {
-        enqueue(JSBridge.identifyCommand(userId: userId, email: email, name: name, avatarURL: avatarURL))
-    }
     public static func logout() { enqueue(JSBridge.logoutCommand()) }
 
     /// Attach session metadata to feedback submitted through the widget.
     /// Pass `nil` as a value to remove a previously-set key.
     public static func metadata(_ patch: [String: String?]) {
-        enqueue(JSBridge.metadataCommand(patch))
+        currentMetadata = JSBridge.mergeMetadata(currentMetadata, patch)
+        enqueue(JSBridge.metadataCommand(currentMetadata))
     }
 
     private static func applyIdentity(_ identity: Identity) {
         switch identity {
-        case .user(let id, let email, let name, let avatarURL):
-            identify(userId: id, email: email, name: name, avatarURL: avatarURL)
         case .ssoToken(let token): identify(ssoToken: token)
         }
     }
@@ -63,7 +61,7 @@ public enum Quackback {
 
     public static func destroy() {
         dismissPanel(); hideLauncher(); wvManager?.tearDown(); wvManager = nil
-        emitter.removeAll(); config = nil; pendingIdentify = nil; serverThemeColor = nil
+        emitter.removeAll(); config = nil; currentMetadata = [:]; serverThemeColor = nil
     }
 
     // MARK: - Private
@@ -94,8 +92,11 @@ public enum Quackback {
         guard wvManager == nil else { return }
         let m = QuackbackWebView(config: config); m.delegate = Delegate.shared; wvManager = m
     }
+    /// Send a command to the widget. Commands wait, in order, until the widget is ready.
     private static func enqueue(_ js: String) {
-        if wvManager?.webView != nil { wvManager?.execute(js) } else { pendingIdentify = js }
+        guard let config else { return }
+        ensureWV(config)
+        wvManager?.execute(js)
     }
     private static func presentPanel() {
         guard !isShowing, let wvManager else { return }
@@ -124,10 +125,12 @@ public enum Quackback {
     private final class Delegate: QuackbackWebViewDelegate {
         static let shared = Delegate()
         func webViewDidReceiveEvent(_ event: QuackbackEvent, data: [String: Any]) {
-            if event == .close { dismissPanel() }; emitter.emit(event, data: data)
-        }
-        func webViewDidBecomeReady() {
-            if let js = pendingIdentify { wvManager?.execute(js); pendingIdentify = nil }
+            if event == .close { dismissPanel() }
+            if event == .navigate, let s = data["url"] as? String, let url = URL(string: s),
+               url.scheme == "https" || url.scheme == "http" {
+                UIApplication.shared.open(url)
+            }
+            emitter.emit(event, data: data)
         }
     }
 }
@@ -141,7 +144,6 @@ public enum Quackback {
     public static func configure(_ config: QuackbackConfig, identity: Identity? = nil) { self.config = config }
     public static func identify() {}
     public static func identify(ssoToken: String) {}
-    public static func identify(userId: String, email: String, name: String? = nil, avatarURL: String? = nil) {}
     public static func logout() {}
     public static func metadata(_ patch: [String: String?]) {}
     public static func open(view: OpenView? = nil, title: String? = nil, board: String? = nil) {}

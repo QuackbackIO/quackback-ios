@@ -22,14 +22,22 @@ final class WidgetSessionTests: XCTestCase {
             JSBridge.localeCommand("fr"),
             JSBridge.metadataCommand(["plan": "pro"]),
             openNewPost,
+            JSBridge.shownCommand(false),
         ])
+    }
+
+    func testShownWaitsForReadyThenRunsImmediately() {
+        var s = WidgetSession(locale: nil)
+        XCTAssertEqual(s.setShown(true), [])
+        XCTAssertEqual(s.ready(), [JSBridge.shownCommand(true)])
+        XCTAssertEqual(s.setShown(false), [JSBridge.shownCommand(false)])
     }
 
     func testMetadataBeforeReadyIsMergedIntoOneCommand() {
         var s = WidgetSession(locale: nil)
         _ = s.updateMetadata(["plan": "pro", "stale": "x"])
         _ = s.updateMetadata(["team": "core", "stale": nil])
-        XCTAssertEqual(s.ready(), [JSBridge.metadataCommand(["plan": "pro", "team": "core"])])
+        XCTAssertEqual(s.ready(), [JSBridge.metadataCommand(["plan": "pro", "team": "core"]), JSBridge.shownCommand(false)])
     }
 
     func testOnlyLatestIdentifyAndOpenWait() {
@@ -38,7 +46,7 @@ final class WidgetSessionTests: XCTestCase {
         _ = s.identify(JSBridge.logoutCommand())
         _ = s.open(JSBridge.openCommand())
         _ = s.open(openNewPost)
-        XCTAssertEqual(s.ready(), [JSBridge.logoutCommand(), openNewPost])
+        XCTAssertEqual(s.ready(), [JSBridge.logoutCommand(), openNewPost, JSBridge.shownCommand(false)])
     }
 
     func testAfterReadyCommandsRunImmediately() {
@@ -62,11 +70,12 @@ final class WidgetSessionTests: XCTestCase {
             JSBridge.localeCommand("de"),
             JSBridge.metadataCommand(["plan": "pro"]),
             openNewPost,
+            JSBridge.shownCommand(false),
         ])
     }
 
-    func testReadyWithNothingPendingSendsNothing() {
+    func testPreloadedHiddenWidgetIsToldItIsHidden() {
         var s = WidgetSession(locale: nil)
-        XCTAssertEqual(s.ready(), [])
+        XCTAssertEqual(s.ready(), [JSBridge.shownCommand(false)])
     }
 }

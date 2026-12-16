@@ -35,6 +35,7 @@ final class QuackbackWebView: NSObject, WKScriptMessageHandler, WKNavigationDele
     func identify(_ command: String) { run(session.identify(command)) }
     func updateMetadata(_ patch: [String: String?]) { run(session.updateMetadata(patch)) }
     func open(_ command: String) { run(session.open(command)) }
+    func setShown(_ shown: Bool) { run(session.setShown(shown)) }
 
     private func run(_ commands: [String]) {
         for js in commands { webView?.evaluateJavaScript(js) }

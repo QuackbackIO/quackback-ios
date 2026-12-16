@@ -125,12 +125,14 @@ public enum Quackback {
     private static func presentPanel() {
         guard !isShowing, let wvManager else { return }
         let pc = PanelController(webViewManager: wvManager)
-        pc.onDismiss = { isShowing = false; launcher?.setOpen(false) }
+        pc.onDismiss = { isShowing = false; launcher?.setOpen(false); wvManager.setShown(false) }
         guard let top = topVC else { return }
         top.present(pc, animated: true); isShowing = true; launcher?.setOpen(true); panel = pc
+        wvManager.setShown(true)
     }
     private static func dismissPanel() {
         panel?.dismiss(animated: true); panel = nil; isShowing = false; launcher?.setOpen(false)
+        wvManager?.setShown(false)
     }
     private static func launcherTapped() { isShowing ? close() : open() }
 

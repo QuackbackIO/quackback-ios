@@ -24,6 +24,10 @@ enum JSBridge {
         return "window.postMessage({type:'quackback:open',data:\(json(p))},'*');"
     }
 
+    static func shownCommand(_ shown: Bool) -> String {
+        "window.postMessage({type:'quackback:shown',data:\(shown)},'*');"
+    }
+
     static func logoutCommand() -> String { "window.postMessage({type:'quackback:identify',data:null},'*');" }
 
     /// The widget replaces its whole metadata map with each message, so this

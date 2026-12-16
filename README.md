@@ -56,13 +56,13 @@ Identification is verified: the widget only accepts a JWT signed by your backend
 
 | Claim | Required | Description |
 |-------|----------|-------------|
-| `sub` | yes | Your user ID |
+| `sub` (or `id`) | yes | Your user ID |
 | `email` | yes | The user's email |
-| `exp` | yes | Expiry, in seconds since the epoch |
+| `exp` | recommended | Expiry, in seconds since the epoch. Tokens without it are refused when the workspace requires token expiry. |
 | `name` | no | Display name |
 | `avatarURL` | no | Avatar image URL |
 
-Keep the widget secret on your server. Never ship it in your app. See the [Identify users guide](https://quackback.io/docs/widget/identify-users) for server examples.
+Mint a fresh token when you call `identify`: the widget starts loading in the background straight away and sends the token as soon as it is ready. Keep the widget secret on your server. Never ship it in your app. See the [Identify users guide](https://quackback.io/docs/widget/identify-users) for server examples.
 
 To learn whether identification worked, listen for `.identify`:
 
@@ -97,7 +97,7 @@ Quackback.configure(config, identity: .ssoToken(tokenFromYourBackend))
 | `Quackback.off(_ token: EventToken)` | Unsubscribe a listener. |
 | `Quackback.destroy()` | Tear down the SDK entirely (WebView, launcher and all listeners). |
 
-Calls made before the panel first opens are queued and sent, in order, once the widget has loaded.
+Every method can be called from any thread; the work runs on the main thread, in call order, and listeners are called on the main thread. Calls made before the widget has loaded are sent once it is ready.
 
 ### QuackbackConfig
 
@@ -113,7 +113,7 @@ The widget's colors and light or dark mode come from your widget settings in Qua
 
 ### Metadata
 
-Attach key-value context to the widget session. It is stored on posts created through the widget. Each call updates the keys you pass and keeps the others.
+Attach key-value context to the widget session. It is stored on posts created through the widget. Each call updates the keys you pass and keeps the others. Call it after `configure`.
 
 ```swift
 Quackback.metadata(["page": "/settings", "app_version": "2.4.1"])
@@ -147,7 +147,7 @@ Quackback.off(token)
 | `.ready` | none | The widget has loaded. |
 | `.identify` | `success`, `user`, `anonymous`, `error` | Result of `identify` or `logout`. |
 | `.vote` | `postId`, `voted`, `voteCount` | The user voted or removed a vote. |
-| `.postCreated` | `id`, `title`, `board`, `statusId` | The user posted new feedback. |
+| `.postCreated` | `id`, `title`, `board` (`id`, `name`, `slug`), `statusId` | The user posted new feedback. |
 | `.commentCreated` | `postId`, `commentId`, `parentId` | The user commented on a post. |
 | `.emailSubmitted` | `email` | An anonymous user gave their email. |
 | `.navigate` | `url` | The widget opened an external link. The SDK opens it in the browser. |

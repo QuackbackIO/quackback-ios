@@ -8,26 +8,50 @@ public enum Quackback {
     private static var panel: PanelController?
     private static let emitter = EventEmitter()
     private static var isShowing = false
-    private static var currentMetadata: [String: String] = [:]
     private static var serverThemeColor: UIColor?
 
+    // Every public method may be called from any thread: the work runs on the
+    // main thread, in call order.
+
     public static func configure(_ config: QuackbackConfig, identity: Identity? = nil) {
-        self.config = config
-        fetchTheme(instanceUrl: config.instanceUrl)
-        if let identity { applyIdentity(identity) }
+        onMain {
+            self.config = config
+            fetchTheme(instanceUrl: config.instanceUrl)
+            if let identity { applyIdentity(identity) }
+        }
     }
 
-    public static func identify() { enqueue(JSBridge.identifyAnonymousCommand()) }
+    /// Start an anonymous session explicitly.
+    public static func identify() { sendIdentify(JSBridge.identifyAnonymousCommand()) }
     /// Identify the current user with a JWT signed by your backend with the
     /// widget secret. Listen for `.identify` to learn whether it succeeded.
-    public static func identify(ssoToken: String) { enqueue(JSBridge.identifyCommand(ssoToken: ssoToken)) }
-    public static func logout() { enqueue(JSBridge.logoutCommand()) }
+    /// The widget loads in the background right away, so the token is used
+    /// while it is fresh.
+    public static func identify(ssoToken: String) { sendIdentify(JSBridge.identifyCommand(ssoToken: ssoToken)) }
+    public static func logout() { sendIdentify(JSBridge.logoutCommand()) }
 
     /// Attach session metadata to feedback submitted through the widget.
-    /// Pass `nil` as a value to remove a previously-set key.
+    /// Updates the keys passed and keeps the others; `nil` removes a key.
+    /// Call after `configure`.
     public static func metadata(_ patch: [String: String?]) {
-        currentMetadata = JSBridge.mergeMetadata(currentMetadata, patch)
-        enqueue(JSBridge.metadataCommand(currentMetadata))
+        onMain {
+            guard let config else { return }
+            ensureWV(config)
+            wvManager?.updateMetadata(patch)
+        }
+    }
+
+    private static func sendIdentify(_ command: String) {
+        onMain {
+            guard let config else { return }
+            ensureWV(config)
+            wvManager?.loadIfNeeded()
+            wvManager?.identify(command)
+        }
+    }
+
+    private static func onMain(_ work: @escaping () -> Void) {
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
 
     private static func applyIdentity(_ identity: Identity) {
@@ -37,21 +61,25 @@ public enum Quackback {
     }
 
     public static func open(view: OpenView? = nil, title: String? = nil, board: String? = nil) {
-        guard let config else { return }
-        ensureWV(config)
-        wvManager?.execute(JSBridge.openCommand(view: view, title: title, board: board))
-        presentPanel()
+        onMain {
+            guard let config else { return }
+            ensureWV(config)
+            wvManager?.open(JSBridge.openCommand(view: view, title: title, board: board))
+            presentPanel()
+        }
     }
-    public static func close() { dismissPanel() }
+    public static func close() { onMain { dismissPanel() } }
 
     public static func showLauncher() {
-        guard let config, launcher == nil else { return }
-        let color = resolveColor(config: config)
-        let btn = LauncherButton(position: config.placement, color: color)
-        btn.addAction(UIAction { _ in launcherTapped() }, for: .touchUpInside)
-        if let w = keyWindow { btn.install(in: w) }; launcher = btn
+        onMain {
+            guard let config, launcher == nil else { return }
+            let color = resolveColor(config: config)
+            let btn = LauncherButton(position: config.placement, color: color)
+            btn.addAction(UIAction { _ in launcherTapped() }, for: .touchUpInside)
+            if let w = keyWindow { btn.install(in: w) }; launcher = btn
+        }
     }
-    public static func hideLauncher() { launcher?.removeFromSuperview(); launcher = nil }
+    public static func hideLauncher() { onMain { launcher?.removeFromSuperview(); launcher = nil } }
 
     @discardableResult
     public static func on(_ event: QuackbackEvent, handler: @escaping @Sendable ([String: Any]) -> Void) -> EventToken {
@@ -60,8 +88,10 @@ public enum Quackback {
     public static func off(_ token: EventToken) { emitter.off(token) }
 
     public static func destroy() {
-        dismissPanel(); hideLauncher(); wvManager?.tearDown(); wvManager = nil
-        emitter.removeAll(); config = nil; currentMetadata = [:]; serverThemeColor = nil
+        onMain {
+            dismissPanel(); hideLauncher(); wvManager?.tearDown(); wvManager = nil
+            emitter.removeAll(); config = nil; serverThemeColor = nil
+        }
     }
 
     // MARK: - Private
@@ -91,12 +121,6 @@ public enum Quackback {
     private static func ensureWV(_ config: QuackbackConfig) {
         guard wvManager == nil else { return }
         let m = QuackbackWebView(config: config); m.delegate = Delegate.shared; wvManager = m
-    }
-    /// Send a command to the widget. Commands wait, in order, until the widget is ready.
-    private static func enqueue(_ js: String) {
-        guard let config else { return }
-        ensureWV(config)
-        wvManager?.execute(js)
     }
     private static func presentPanel() {
         guard !isShowing, let wvManager else { return }

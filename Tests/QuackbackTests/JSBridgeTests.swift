@@ -55,10 +55,11 @@ final class JSBridgeTests: XCTestCase {
         XCTAssertEqual(p.data["voteCount"] as? Int, 333)
     }
     func testParsePostCreatedEvent() {
-        let json = #"{"event":"event","data":{"type":"quackback:event","name":"post:created","payload":{"id":"post_xyz","title":"Dark mode"}}}"#
+        let json = #"{"event":"event","data":{"type":"quackback:event","name":"post:created","payload":{"id":"post_xyz","title":"Dark mode","board":{"id":"board_1","name":"Ideas","slug":"ideas"},"statusId":null}}}"#
         let p = JSBridge.parseEvent(json)!
         XCTAssertEqual(p.event, .postCreated)
         XCTAssertEqual(p.data["title"] as? String, "Dark mode")
+        XCTAssertEqual((p.data["board"] as? [String: Any])?["slug"] as? String, "ideas")
     }
     func testParseCommentCreatedEvent() {
         let json = #"{"event":"event","data":{"type":"quackback:event","name":"comment:created","payload":{"postId":"p","commentId":"c","parentId":null}}}"#

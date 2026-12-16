@@ -16,18 +16,18 @@ final class QuackbackEventTests: XCTestCase {
     func testRemove() {
         let emitter = EventEmitter()
         var count = 0
-        let token = emitter.on(.submit) { _ in count += 1 }
-        emitter.emit(.submit, data: [:]); XCTAssertEqual(count, 1)
+        let token = emitter.on(.postCreated) { _ in count += 1 }
+        emitter.emit(.postCreated, data: [:]); XCTAssertEqual(count, 1)
         emitter.off(token)
-        emitter.emit(.submit, data: [:]); XCTAssertEqual(count, 1)
+        emitter.emit(.postCreated, data: [:]); XCTAssertEqual(count, 1)
     }
 
     func testRemoveAll() {
         let emitter = EventEmitter()
         var count = 0
         emitter.on(.vote) { _ in count += 1 }
-        emitter.on(.submit) { _ in count += 1 }
-        emitter.emit(.vote, data: [:]); emitter.emit(.submit, data: [:])
+        emitter.on(.postCreated) { _ in count += 1 }
+        emitter.emit(.vote, data: [:]); emitter.emit(.postCreated, data: [:])
         XCTAssertEqual(count, 2)
         emitter.removeAll()
         emitter.emit(.vote, data: [:]); XCTAssertEqual(count, 2)
@@ -69,21 +69,9 @@ final class QuackbackEventTests: XCTestCase {
         XCTAssertEqual(count2, 0)
     }
 
-    func testAllEventTypes() {
-        let emitter = EventEmitter()
-        var received: [QuackbackEvent] = []
-        for event in [QuackbackEvent.ready, .vote, .submit, .close, .navigate] {
-            emitter.on(event) { _ in received.append(event) }
-            emitter.emit(event, data: [:])
-        }
-        XCTAssertEqual(received, [.ready, .vote, .submit, .close, .navigate])
-    }
-
-    func testEventRawValues() {
-        XCTAssertEqual(QuackbackEvent.ready.rawValue, "ready")
-        XCTAssertEqual(QuackbackEvent.vote.rawValue, "vote")
-        XCTAssertEqual(QuackbackEvent.submit.rawValue, "submit")
-        XCTAssertEqual(QuackbackEvent.close.rawValue, "close")
-        XCTAssertEqual(QuackbackEvent.navigate.rawValue, "navigate")
+    func testEventRawValuesMatchWidgetNames() {
+        XCTAssertEqual(QuackbackEvent.allCases.map(\.rawValue), [
+            "ready", "close", "navigate", "vote", "post:created", "comment:created", "email-submitted", "identify",
+        ])
     }
 }

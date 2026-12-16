@@ -1,7 +1,23 @@
 import Foundation
 
-public enum QuackbackEvent: String, Sendable {
-    case ready, vote, submit, close, navigate
+/// Events the widget sends to the host app. Raw values are the widget's own event names.
+public enum QuackbackEvent: String, Sendable, CaseIterable {
+    /// The widget has loaded.
+    case ready
+    /// The user closed the panel from inside the widget (the panel dismisses automatically).
+    case close
+    /// The widget asked to open an external link (`url`). The SDK opens it in the browser.
+    case navigate
+    /// The user voted or unvoted (`postId`, `voted`, `voteCount`).
+    case vote
+    /// The user posted new feedback (`id`, `title`, `board`, `statusId`).
+    case postCreated = "post:created"
+    /// The user commented on a post (`postId`, `commentId`, `parentId`).
+    case commentCreated = "comment:created"
+    /// An anonymous user gave their email in the widget (`email`).
+    case emailSubmitted = "email-submitted"
+    /// The result of `identify` or `logout` (`success`, `user`, `anonymous`, `error`).
+    case identify
 }
 
 public struct EventToken: Hashable, Sendable { let id = UUID() }

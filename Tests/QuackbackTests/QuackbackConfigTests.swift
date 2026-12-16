@@ -4,7 +4,6 @@ import XCTest
 final class QuackbackConfigTests: XCTestCase {
     func testDefaults() {
         let c = QuackbackConfig(instanceUrl: URL(string: "https://fb.example.com")!)
-        XCTAssertEqual(c.theme, .system)
         XCTAssertEqual(c.placement, .bottomRight)
         XCTAssertNil(c.locale)
     }
@@ -18,20 +17,19 @@ final class QuackbackConfigTests: XCTestCase {
         XCTAssertTrue(items.contains(URLQueryItem(name: "platform", value: "ios")))
     }
 
+    func testWidgetURLWithLocale() {
+        let c = QuackbackConfig(instanceUrl: URL(string: "https://fb.example.com")!, locale: "fr")
+        let items = URLComponents(url: c.widgetURL, resolvingAgainstBaseURL: false)!.queryItems!
+        XCTAssertTrue(items.contains(URLQueryItem(name: "locale", value: "fr")))
+    }
+
     func testCustomValues() {
         let c = QuackbackConfig(
             instanceUrl: URL(string: "https://fb.example.com")!,
-            theme: .dark, placement: .bottomLeft, locale: "fr"
+            placement: .bottomLeft, locale: "fr"
         )
-        XCTAssertEqual(c.theme, .dark)
         XCTAssertEqual(c.placement, .bottomLeft)
         XCTAssertEqual(c.locale, "fr")
-    }
-
-    func testThemeRawValues() {
-        XCTAssertEqual(QuackbackTheme.light.rawValue, "light")
-        XCTAssertEqual(QuackbackTheme.dark.rawValue, "dark")
-        XCTAssertEqual(QuackbackTheme.system.rawValue, "user")
     }
 
     func testWidgetURLPreservesHost() {

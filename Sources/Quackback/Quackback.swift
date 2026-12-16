@@ -8,52 +8,78 @@ public enum Quackback {
     private static var panel: PanelController?
     private static let emitter = EventEmitter()
     private static var isShowing = false
-    private static var pendingIdentify: String?
     private static var serverThemeColor: UIColor?
 
+    // Every public method may be called from any thread: the work runs on the
+    // main thread, in call order.
+
     public static func configure(_ config: QuackbackConfig, identity: Identity? = nil) {
-        self.config = config
-        fetchTheme(instanceUrl: config.instanceUrl)
-        if let identity { applyIdentity(identity) }
+        onMain {
+            self.config = config
+            fetchTheme(instanceUrl: config.instanceUrl)
+            if let identity { applyIdentity(identity) }
+        }
     }
 
-    public static func identify() { enqueue(JSBridge.identifyAnonymousCommand()) }
-    public static func identify(ssoToken: String) { enqueue(JSBridge.identifyCommand(ssoToken: ssoToken)) }
-    public static func identify(userId: String, email: String, name: String? = nil, avatarURL: String? = nil) {
-        enqueue(JSBridge.identifyCommand(userId: userId, email: email, name: name, avatarURL: avatarURL))
-    }
-    public static func logout() { enqueue(JSBridge.logoutCommand()) }
+    /// Start an anonymous session explicitly.
+    public static func identify() { sendIdentify(JSBridge.identifyAnonymousCommand()) }
+    /// Identify the current user with a JWT signed by your backend with the
+    /// widget secret. Listen for `.identify` to learn whether it succeeded.
+    /// The widget loads in the background right away, so the token is used
+    /// while it is fresh.
+    public static func identify(ssoToken: String) { sendIdentify(JSBridge.identifyCommand(ssoToken: ssoToken)) }
+    public static func logout() { sendIdentify(JSBridge.logoutCommand()) }
 
     /// Attach session metadata to feedback submitted through the widget.
-    /// Pass `nil` as a value to remove a previously-set key.
+    /// Updates the keys passed and keeps the others; `nil` removes a key.
+    /// Call after `configure`.
     public static func metadata(_ patch: [String: String?]) {
-        enqueue(JSBridge.metadataCommand(patch))
+        onMain {
+            guard let config else { return }
+            ensureWV(config)
+            wvManager?.updateMetadata(patch)
+        }
+    }
+
+    private static func sendIdentify(_ command: String) {
+        onMain {
+            guard let config else { return }
+            ensureWV(config)
+            wvManager?.loadIfNeeded()
+            wvManager?.identify(command)
+        }
+    }
+
+    private static func onMain(_ work: @escaping () -> Void) {
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
 
     private static func applyIdentity(_ identity: Identity) {
         switch identity {
-        case .user(let id, let email, let name, let avatarURL):
-            identify(userId: id, email: email, name: name, avatarURL: avatarURL)
         case .ssoToken(let token): identify(ssoToken: token)
         }
     }
 
     public static func open(view: OpenView? = nil, title: String? = nil, board: String? = nil) {
-        guard let config else { return }
-        ensureWV(config)
-        wvManager?.execute(JSBridge.openCommand(view: view, title: title, board: board))
-        presentPanel()
+        onMain {
+            guard let config else { return }
+            ensureWV(config)
+            wvManager?.open(JSBridge.openCommand(view: view, title: title, board: board))
+            presentPanel()
+        }
     }
-    public static func close() { dismissPanel() }
+    public static func close() { onMain { dismissPanel() } }
 
     public static func showLauncher() {
-        guard let config, launcher == nil else { return }
-        let color = resolveColor(config: config)
-        let btn = LauncherButton(position: config.placement, color: color)
-        btn.addTarget(self, action: #selector(launcherTapped), for: .touchUpInside)
-        if let w = keyWindow { btn.install(in: w) }; launcher = btn
+        onMain {
+            guard let config, launcher == nil else { return }
+            let color = resolveColor(config: config)
+            let btn = LauncherButton(position: config.placement, color: color)
+            btn.addAction(UIAction { _ in launcherTapped() }, for: .touchUpInside)
+            if let w = keyWindow { btn.install(in: w) }; launcher = btn
+        }
     }
-    public static func hideLauncher() { launcher?.removeFromSuperview(); launcher = nil }
+    public static func hideLauncher() { onMain { launcher?.removeFromSuperview(); launcher = nil } }
 
     @discardableResult
     public static func on(_ event: QuackbackEvent, handler: @escaping @Sendable ([String: Any]) -> Void) -> EventToken {
@@ -62,8 +88,12 @@ public enum Quackback {
     public static func off(_ token: EventToken) { emitter.off(token) }
 
     public static func destroy() {
-        dismissPanel(); hideLauncher(); wvManager?.tearDown(); wvManager = nil
-        emitter.removeAll(); config = nil; pendingIdentify = nil; serverThemeColor = nil
+        // Listeners go at once, so `on` calls made after `destroy` are kept.
+        emitter.removeAll()
+        onMain {
+            dismissPanel(); hideLauncher(); wvManager?.tearDown(); wvManager = nil
+            config = nil; serverThemeColor = nil
+        }
     }
 
     // MARK: - Private
@@ -94,20 +124,24 @@ public enum Quackback {
         guard wvManager == nil else { return }
         let m = QuackbackWebView(config: config); m.delegate = Delegate.shared; wvManager = m
     }
-    private static func enqueue(_ js: String) {
-        if wvManager?.webView != nil { wvManager?.execute(js) } else { pendingIdentify = js }
-    }
     private static func presentPanel() {
         guard !isShowing, let wvManager else { return }
         let pc = PanelController(webViewManager: wvManager)
-        pc.onDismiss = { isShowing = false; launcher?.setOpen(false) }
+        let id = ObjectIdentifier(pc)
+        pc.onDismiss = {
+            // A panel that was replaced (close then open) must not touch the new one's state.
+            if let current = panel, ObjectIdentifier(current) != id { return }
+            isShowing = false; launcher?.setOpen(false); wvManager.setShown(false)
+        }
         guard let top = topVC else { return }
         top.present(pc, animated: true); isShowing = true; launcher?.setOpen(true); panel = pc
+        wvManager.setShown(true)
     }
     private static func dismissPanel() {
         panel?.dismiss(animated: true); panel = nil; isShowing = false; launcher?.setOpen(false)
+        wvManager?.setShown(false)
     }
-    @objc private static func launcherTapped() { isShowing ? close() : open() }
+    private static func launcherTapped() { isShowing ? close() : open() }
 
     private static var keyWindow: UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }
@@ -124,10 +158,12 @@ public enum Quackback {
     private final class Delegate: QuackbackWebViewDelegate {
         static let shared = Delegate()
         func webViewDidReceiveEvent(_ event: QuackbackEvent, data: [String: Any]) {
-            if event == .close { dismissPanel() }; emitter.emit(event, data: data)
-        }
-        func webViewDidBecomeReady() {
-            if let js = pendingIdentify { wvManager?.execute(js); pendingIdentify = nil }
+            if event == .close { dismissPanel() }
+            if event == .navigate, let s = data["url"] as? String, let url = URL(string: s),
+               url.scheme == "https" || url.scheme == "http" {
+                UIApplication.shared.open(url)
+            }
+            emitter.emit(event, data: data)
         }
     }
 }
@@ -141,7 +177,6 @@ public enum Quackback {
     public static func configure(_ config: QuackbackConfig, identity: Identity? = nil) { self.config = config }
     public static func identify() {}
     public static func identify(ssoToken: String) {}
-    public static func identify(userId: String, email: String, name: String? = nil, avatarURL: String? = nil) {}
     public static func logout() {}
     public static func metadata(_ patch: [String: String?]) {}
     public static func open(view: OpenView? = nil, title: String? = nil, board: String? = nil) {}

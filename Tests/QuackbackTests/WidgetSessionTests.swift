@@ -78,4 +78,23 @@ final class WidgetSessionTests: XCTestCase {
         var s = WidgetSession(locale: nil)
         XCTAssertEqual(s.ready(), [JSBridge.shownCommand(false)])
     }
+
+    func testFailedReloadKeepsTheReadyPageAndSendsWhatWaited() {
+        var s = WidgetSession(locale: nil)
+        _ = s.ready()
+        s.pageWillLoad()
+        _ = s.open(openNewPost)
+        XCTAssertEqual(s.loadFailed(), [openNewPost, JSBridge.shownCommand(false)])
+        XCTAssertTrue(s.isReady)
+    }
+
+    func testFailedFirstLoadHasNoPageAndKeepsCommandsWaiting() {
+        var s = WidgetSession(locale: nil)
+        s.pageWillLoad()
+        _ = s.identify(identify)
+        XCTAssertNil(s.loadFailed())
+        XCTAssertFalse(s.isReady)
+        s.pageWillLoad()
+        XCTAssertEqual(s.ready(), [identify, JSBridge.shownCommand(false)])
+    }
 }

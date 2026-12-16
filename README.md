@@ -97,7 +97,7 @@ Quackback.configure(config, identity: .ssoToken(tokenFromYourBackend))
 | `Quackback.off(_ token: EventToken)` | Unsubscribe a listener. |
 | `Quackback.destroy()` | Tear down the SDK entirely (WebView, launcher and all listeners). |
 
-Every method can be called from any thread; the work runs on the main thread, in call order, and listeners are called on the main thread. Calls made before the widget has loaded are sent once it is ready.
+Every method can be called from any thread: the work runs on the main thread, in the order the calls were made on each thread, and listeners are called on the main thread. Call `configure` first; other calls made before it are ignored. Calls made before the widget has loaded are sent once it is ready, and if the widget cannot load (offline, for example) it tries again the next time the panel opens.
 
 ### QuackbackConfig
 

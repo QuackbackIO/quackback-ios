@@ -88,9 +88,11 @@ public enum Quackback {
     public static func off(_ token: EventToken) { emitter.off(token) }
 
     public static func destroy() {
+        // Listeners go at once, so `on` calls made after `destroy` are kept.
+        emitter.removeAll()
         onMain {
             dismissPanel(); hideLauncher(); wvManager?.tearDown(); wvManager = nil
-            emitter.removeAll(); config = nil; serverThemeColor = nil
+            config = nil; serverThemeColor = nil
         }
     }
 
@@ -125,7 +127,12 @@ public enum Quackback {
     private static func presentPanel() {
         guard !isShowing, let wvManager else { return }
         let pc = PanelController(webViewManager: wvManager)
-        pc.onDismiss = { isShowing = false; launcher?.setOpen(false); wvManager.setShown(false) }
+        let id = ObjectIdentifier(pc)
+        pc.onDismiss = {
+            // A panel that was replaced (close then open) must not touch the new one's state.
+            if let current = panel, ObjectIdentifier(current) != id { return }
+            isShowing = false; launcher?.setOpen(false); wvManager.setShown(false)
+        }
         guard let top = topVC else { return }
         top.present(pc, animated: true); isShowing = true; launcher?.setOpen(true); panel = pc
         wvManager.setShown(true)

@@ -42,9 +42,19 @@ final class QuackbackWebView: NSObject, WKScriptMessageHandler, WKNavigationDele
     }
 
     func tearDown() {
-        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "quackback")
-        webView?.stopLoading(); webView = nil
+        discardWebView()
         session = WidgetSession(locale: config.locale)
+    }
+
+    /// Drop the WebView but keep what is waiting to be sent: the next
+    /// `loadIfNeeded` starts a fresh load.
+    private func discardWebView() {
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "quackback")
+        webView?.stopLoading(); webView?.removeFromSuperview(); webView = nil
+    }
+
+    private func loadFailed() {
+        if let commands = session.loadFailed() { run(commands) } else { discardWebView() }
     }
 
     func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -58,6 +68,17 @@ final class QuackbackWebView: NSObject, WKScriptMessageHandler, WKNavigationDele
     // Fires before the new page exists, so its `ready` always comes after.
     func webView(_ wv: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         session.pageWillLoad()
+    }
+
+    // A load that never committed leaves the previous page, if any, in place.
+    func webView(_ wv: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        loadFailed()
+    }
+
+    // The web content process died (for example under memory pressure): load again.
+    func webViewWebContentProcessDidTerminate(_ wv: WKWebView) {
+        session.pageWillLoad()
+        wv.reload()
     }
 
     func webView(_ wv: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

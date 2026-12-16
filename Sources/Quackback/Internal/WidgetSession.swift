@@ -12,6 +12,7 @@ struct WidgetSession {
     private(set) var metadata: [String: String] = [:]
     private(set) var isReady = false
     private var shown = false
+    private var readyBeforeLoad = false
     private var pendingIdentify: String?
     private var pendingOpen: String?
 
@@ -54,5 +55,14 @@ struct WidgetSession {
     }
 
     /// The page is (re)loading: hold commands until the next `ready`.
-    mutating func pageWillLoad() { isReady = false }
+    mutating func pageWillLoad() { readyBeforeLoad = isReady; isReady = false }
+
+    /// The load that started failed. When the previous page was ready it is
+    /// still there: returns what to send it. Nil when there is no usable page,
+    /// so the caller should load again later.
+    mutating func loadFailed() -> [String]? {
+        guard readyBeforeLoad else { return nil }
+        readyBeforeLoad = false
+        return ready()
+    }
 }

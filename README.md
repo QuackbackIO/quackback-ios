@@ -58,7 +58,7 @@ Identification is verified: the widget only accepts a JWT signed by your backend
 |-------|----------|-------------|
 | `sub` (or `id`) | yes | Your user ID |
 | `email` | yes | The user's email |
-| `exp` | recommended | Expiry, in seconds since the epoch. Tokens without it are refused when the workspace requires token expiry. |
+| `exp` | yes | Expiry, in seconds since the epoch. Some older workspaces still accept tokens without it. |
 | `name` | no | Display name |
 | `avatarURL` | no | Avatar image URL |
 
